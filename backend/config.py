@@ -12,4 +12,5 @@ class Settings(BaseSettings):
         extra="ignore",
     )
     
-    database_url: SecretStr
+    database_url_dev: SecretStr
+    database_url_test: SecretStr | None = None

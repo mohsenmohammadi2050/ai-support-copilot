@@ -1,33 +1,35 @@
 import datetime
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, status
+from database import get_session
+from fastapi import APIRouter, Depends, HTTPException, status
+from models import TicketRow
 from schemas import CreateTicket, Ticket
+from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/v1", tags=["tickets"])
     
-temp_tickets = {}
-
 @router.post("/tickets", response_model=Ticket, status_code=status.HTTP_201_CREATED)
-def create_ticket(payload: CreateTicket) -> Ticket:
-    id = uuid.uuid4()
-    if temp_tickets.get(id):
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ticket already exists")
-    temp_ticket = {}
-    temp_ticket["text"] = payload.text
-    temp_ticket["customer_id"] = payload.customer_id
-    temp_ticket["metadata"] = payload.metadata
-    temp_ticket["created_at"] = datetime.datetime.now(datetime.UTC)
-    temp_ticket["status"] = "received"
-    ticket = Ticket(id=id, **temp_ticket)
-    temp_tickets[id] = ticket
-    
+def create_ticket(payload: CreateTicket, session: Annotated[Session, Depends(get_session)]) -> Ticket:
+    with session.begin():
+        ticket_row = TicketRow(
+            id=uuid.uuid4(),
+            text=payload.text,
+            customer_id=payload.customer_id,
+            ticket_metadata=payload.ticket_metadata,
+            created_at=datetime.datetime.now(datetime.UTC)
+        )
+        session.add(ticket_row)
+        session.flush()
+        session.refresh(ticket_row)
+        ticket = Ticket.model_validate(ticket_row)
     return ticket
 
 
 @router.get("/tickets/{ticket_id}", response_model=Ticket)
-def get_ticket(ticket_id: uuid.UUID) -> Ticket:
-    ticket = temp_tickets.get(ticket_id)
+def get_ticket(ticket_id: uuid.UUID, session: Annotated[Session, Depends(get_session)]) -> Ticket:
+    ticket = session.get(TicketRow, ticket_id)
     if ticket is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
-    return ticket
+    return Ticket.model_validate(ticket)

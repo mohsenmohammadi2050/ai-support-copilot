@@ -13,7 +13,7 @@ from models import Base
 
 target_metadata = Base.metadata
 settings = Settings()
-database_url = settings.database_url.get_secret_value()
+database_url = settings.database_url_dev.get_secret_value()
 
 
 def run_migrations_offline() -> None:
