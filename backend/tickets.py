@@ -6,6 +6,7 @@ from database import get_session
 from fastapi import APIRouter, Depends, HTTPException, status
 from models import TicketRow
 from schemas import CreateTicket, Ticket
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/v1", tags=["tickets"])
@@ -33,3 +34,9 @@ def get_ticket(ticket_id: uuid.UUID, session: Annotated[Session, Depends(get_ses
     if ticket is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
     return Ticket.model_validate(ticket)
+
+@router.get("/tickets", response_model=list[Ticket])
+def get_tickets(session: Annotated[Session, Depends(get_session)]) -> list[Ticket]:
+    statement = select(TicketRow).order_by(TicketRow.created_at.desc())
+    rows = session.scalars(statement).all()
+    return [Ticket.model_validate(row) for row in rows]
