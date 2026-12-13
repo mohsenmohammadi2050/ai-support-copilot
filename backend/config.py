@@ -14,3 +14,6 @@ class Settings(BaseSettings):
     
     database_url_dev: SecretStr
     database_url_test: SecretStr | None = None
+    
+    auth_cookie_secure: bool = False
+    auth_allowed_origins: tuple[str, ...] = ("http://127.0.0.1:5173", "http://127.0.0.1:8000")

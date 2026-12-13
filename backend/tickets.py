@@ -2,6 +2,7 @@ import datetime
 import uuid
 from typing import Annotated
 
+from auth import require_employee
 from database import get_session
 from fastapi import APIRouter, Depends, HTTPException, status
 from models import TicketRow
@@ -27,15 +28,24 @@ def create_ticket(payload: CreateTicket, session: Annotated[Session, Depends(get
         ticket = Ticket.model_validate(ticket_row)
     return ticket
 
-
-@router.get("/tickets/{ticket_id}", response_model=Ticket)
-def get_ticket(ticket_id: uuid.UUID, session: Annotated[Session, Depends(get_session)]) -> Ticket:
+@router.get(
+    "/tickets/{ticket_id}",
+    response_model=Ticket,
+    dependencies=[Depends(require_employee)],
+)
+def get_ticket(
+    ticket_id: uuid.UUID, session: Annotated[Session, Depends(get_session)]
+) -> Ticket:
     ticket = session.get(TicketRow, ticket_id)
     if ticket is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
     return Ticket.model_validate(ticket)
 
-@router.get("/tickets", response_model=list[Ticket])
+@router.get(
+    "/tickets",
+    response_model=list[Ticket],
+    dependencies=[Depends(require_employee)],
+)
 def get_tickets(session: Annotated[Session, Depends(get_session)]) -> list[Ticket]:
     statement = select(TicketRow).order_by(TicketRow.created_at.desc())
     rows = session.scalars(statement).all()

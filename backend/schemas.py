@@ -2,7 +2,7 @@ import datetime
 import uuid
 from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
 
 class CreateTicket(BaseModel):
@@ -15,3 +15,13 @@ class Ticket(CreateTicket):
     id: uuid.UUID
     created_at: datetime.datetime
     status: str = "received"
+    
+class LoginRequest(BaseModel):
+    email: str
+    password: SecretStr
+    
+class EmployeePublic(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    
+    id: int
+    email: str
