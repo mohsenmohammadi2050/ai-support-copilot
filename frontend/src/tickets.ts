@@ -12,6 +12,8 @@ export type Ticket = TicketInput & {
 
 const ticketsPath = "/api/v1/tickets";
 
+export class SignInRequiredError extends Error {}
+
 export function isTicketId(id: string) {
   return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
 }
@@ -51,6 +53,7 @@ async function requestTickets<T>(
     throw new Error("Could not reach the API. Check that FastAPI is running.");
   }
 
+  if (response.status === 401) throw new SignInRequiredError("Sign in required.");
   if (response.status === 404 && path !== ticketsPath) {
     throw new Error("No ticket matches that ID.");
   }

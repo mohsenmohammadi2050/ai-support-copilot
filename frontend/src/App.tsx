@@ -1,5 +1,15 @@
-import { useRef, useState, type FormEvent } from "react";
-import { createTicket, findTicket, isRecord, isTicketId, listTickets, type Ticket } from "./tickets";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { getCurrentEmployee, signOut, type Employee } from "./auth";
+import SignInPage from "./SignInPage";
+import {
+  createTicket,
+  findTicket,
+  isRecord,
+  isTicketId,
+  listTickets,
+  SignInRequiredError,
+  type Ticket,
+} from "./tickets";
 
 const ticketDate = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
@@ -171,10 +181,12 @@ function TicketList({
   selectedId,
   selectionDisabled,
   onSelect,
+  onSessionExpired,
 }: {
   selectedId: string | undefined;
   selectionDisabled: boolean;
   onSelect: (ticket: Ticket) => void;
+  onSessionExpired: () => void;
 }) {
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -186,6 +198,10 @@ function TicketList({
     try {
       setTickets(await listTickets());
     } catch (error) {
+      if (error instanceof SignInRequiredError) {
+        onSessionExpired();
+        return;
+      }
       setError(error instanceof Error ? error.message : "Could not load tickets.");
     } finally {
       setLoading(false);
@@ -236,7 +252,17 @@ function TicketList({
   );
 }
 
-function TicketWorkspace() {
+function TicketWorkspace({
+  email,
+  signOutError,
+  onSignOut,
+  onSessionExpired,
+}: {
+  email: string;
+  signOutError?: string;
+  onSignOut: () => void;
+  onSessionExpired: () => void;
+}) {
   const [lookupId, setLookupId] = useState("");
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [busy, setBusy] = useState(false);
@@ -272,6 +298,10 @@ function TicketWorkspace() {
       setLookupId(found.id);
       setMessage("Ticket found.");
     } catch (error) {
+      if (error instanceof SignInRequiredError) {
+        onSessionExpired();
+        return;
+      }
       setLookupError(error instanceof Error ? error.message : "Could not look up the ticket.");
     } finally {
       setBusy(false);
@@ -280,12 +310,24 @@ function TicketWorkspace() {
 
   return (
     <>
-      <div className="page-heading">
+      <div className="page-heading workspace-heading">
         <h1>Support tickets</h1>
+        <div className="account-actions">
+          <span className="account-email">{email}</span>
+          <button type="button" className="button button-secondary" onClick={onSignOut}>
+            Sign out
+          </button>
+        </div>
       </div>
+      {signOutError && <p className="error workspace-error" role="alert">{signOutError}</p>}
 
       <div className="workspace-grid">
-        <TicketList selectedId={ticket?.id} selectionDisabled={busy} onSelect={selectTicket} />
+        <TicketList
+          selectedId={ticket?.id}
+          selectionDisabled={busy}
+          onSelect={selectTicket}
+          onSessionExpired={onSessionExpired}
+        />
 
         <section className="panel lookup-panel" aria-labelledby="lookup-heading" ref={lookupPanel} tabIndex={-1}>
           <header className="panel-heading">
@@ -332,6 +374,102 @@ function TicketWorkspace() {
   );
 }
 
+type SessionState =
+  | { status: "checking" }
+  | { status: "signed-out"; message?: string }
+  | { status: "signed-in"; employee: Employee; signOutError?: string }
+  | { status: "signing-out" }
+  | { status: "error"; message: string };
+
+function WorkspacePage() {
+  const [session, setSession] = useState<SessionState>({ status: "checking" });
+  const [checkAttempt, setCheckAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+
+    async function checkSession() {
+      try {
+        const employee = await getCurrentEmployee();
+        if (active) {
+          setSession(employee ? { status: "signed-in", employee } : { status: "signed-out" });
+        }
+      } catch (error) {
+        if (active) {
+          setSession({
+            status: "error",
+            message: error instanceof Error ? error.message : "Could not check your session.",
+          });
+        }
+      }
+    }
+
+    void checkSession();
+    return () => { active = false; };
+  }, [checkAttempt]);
+
+  function retrySessionCheck() {
+    setSession({ status: "checking" });
+    setCheckAttempt((attempt) => attempt + 1);
+  }
+
+  function handleSessionExpired() {
+    setSession((current) => current === session && current.status === "signed-in"
+      ? { status: "signed-out", message: "Your session ended. Sign in again." }
+      : current);
+  }
+
+  async function handleSignOut() {
+    if (session.status !== "signed-in") return;
+    const { employee } = session;
+    setSession({ status: "signing-out" });
+    try {
+      await signOut();
+      setSession({ status: "signed-out" });
+    } catch (error) {
+      setSession({
+        status: "signed-in",
+        employee,
+        signOutError: error instanceof Error ? error.message : "Could not sign out.",
+      });
+    }
+  }
+
+  if (session.status === "signed-in") {
+    return (
+      <main className="workspace workspace-wide">
+        <TicketWorkspace
+          email={session.employee.email}
+          signOutError={session.signOutError}
+          onSignOut={handleSignOut}
+          onSessionExpired={handleSessionExpired}
+        />
+      </main>
+    );
+  }
+
+  return (
+    <main className="workspace workspace-auth">
+      {session.status === "signed-out" && (
+        <SignInPage
+          message={session.message}
+          onSignedIn={(employee) => setSession({ status: "signed-in", employee })}
+        />
+      )}
+      {session.status === "checking" && <p className="session-status" role="status">Checking your session…</p>}
+      {session.status === "signing-out" && <p className="session-status" role="status">Signing out…</p>}
+      {session.status === "error" && (
+        <section className="panel session-error">
+          <p className="error" role="alert">{session.message}</p>
+          <button className="button button-secondary" type="button" onClick={retrySessionCheck}>
+            Try again
+          </button>
+        </section>
+      )}
+    </main>
+  );
+}
+
 function App() {
   const submitPath = "/submit-ticket";
   const isSubmitPage = window.location.pathname.replace(/\/$/, "") === submitPath;
@@ -351,9 +489,9 @@ function App() {
         </div>
       </header>
 
-      <main className={isSubmitPage ? "workspace" : "workspace workspace-wide"}>
-        {isSubmitPage ? <SubmitTicketPage /> : <TicketWorkspace />}
-      </main>
+      {isSubmitPage ? (
+        <main className="workspace"><SubmitTicketPage /></main>
+      ) : <WorkspacePage />}
     </>
   );
 }

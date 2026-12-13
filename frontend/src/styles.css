@@ -83,6 +83,10 @@ button, input, textarea { font: inherit; }
 }
 
 .workspace-wide { width: min(1104px, 100% - 64px); }
+.workspace-auth {
+  width: min(440px, 100% - 64px);
+  padding-top: clamp(49px, 8vw, 96px);
+}
 .workspace-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -114,7 +118,18 @@ h2, h3 { color: #213730; font-weight: 650; }
 h2 { font-size: 1.25rem; margin: 0; letter-spacing: -0.02em; }
 h3 { font-size: 1rem; margin: 0; }
 
-.create-form, .lookup-form, .field { display: grid; min-width: 0; }
+.create-form, .lookup-form, .sign-in-form, .field { display: grid; min-width: 0; }
+.sign-in-form { gap: 16px; }
+.sign-in-form .button { width: 100%; }
+.session-status { margin: 0; color: var(--muted); }
+.session-error .button { margin-top: 16px; }
+
+.workspace-heading, .account-actions { display: flex; align-items: center; flex-wrap: wrap; }
+.workspace-heading { justify-content: space-between; gap: 16px; }
+.workspace-heading h1 { margin-bottom: 0; }
+.account-actions { gap: 10px; min-width: 0; }
+.account-email { color: var(--muted); font-size: 0.875rem; overflow-wrap: anywhere; }
+.workspace-error { margin-bottom: 16px; }
 .create-form { gap: 16px; }
 .lookup-form { gap: 12px; }
 .field { gap: 7px; }
@@ -310,11 +325,13 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.82rem; line-h
   line-height: 1.4;
 }
 .notice { margin-top: 12px; background: #e9f5eb; color: #245740; }
+.sign-in-notice { margin: 0 0 16px; }
 .error { background: #fceceb; color: #762928; }
 
 @media (max-width: 760px) {
   .header-inner, .workspace { width: calc(100% - 32px); }
   .workspace { padding-top: 34px; }
+  .workspace-auth { width: min(440px, 100% - 32px); }
   .workspace-grid { grid-template-columns: 1fr; gap: 16px; }
   .panel { padding: 19px; }
 }
